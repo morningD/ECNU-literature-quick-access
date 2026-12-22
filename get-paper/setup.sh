@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # get-paper 跨平台配置脚本（macOS / Linux；Windows 用 setup.ps1）
 # 功能：安装 skill symlink → 配置 ECNU SSO 凭据（识别已有钥匙串条目 / 新建 / 明文文件）→ 验证
-# 用法: bash setup.sh [--check | --reset | --remove-credentials | --no-gui]
+# 用法: bash setup.sh [--check | --reset | --remove-credentials | --openreview | --no-gui]
 set -u
 
 SKILL_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -228,6 +228,22 @@ ensure_playwright() {
   fi
 }
 
+configure_openreview() {
+  command -v python3 >/dev/null 2>&1 || { warn "OpenReview 需要 Python 3"; return 1; }
+  python3 "$SKILL_DIR/scripts/openreview-api.py" setup
+}
+
+offer_openreview() {
+  [ -t 0 ] && command -v python3 >/dev/null 2>&1 || return 0
+  python3 "$SKILL_DIR/scripts/openreview-api.py" status >/dev/null && return 0
+  local answer
+  printf '现在配置 OpenReview 账号？[y/N] '
+  read -r answer || return 0
+  case "$answer" in
+    y|Y|yes|YES) configure_openreview || warn "可稍后用 --openreview 重试" ;;
+  esac
+}
+
 check_all() {
   local store="无"
   [ "$HAVE_SECURITY" = 1 ] && store="macOS Keychain"
@@ -242,6 +258,13 @@ check_all() {
     && say "OpenAlex key: $(grep -c '^[^#]' "$CONF_DIR/openalex_keys.txt" 2>/dev/null || true) 个 ✓" \
     || say "OpenAlex key: 未配置（用礼貌池，速率较低）"
   [ -f "$CONF_DIR/s2_api_key.txt" ] && say "S2 key: ✓" || say "S2 key: 未配置（限流 100 次/5 分钟）"
+  if command -v python3 >/dev/null 2>&1; then
+    local openreview_status
+    openreview_status="$(python3 "$SKILL_DIR/scripts/openreview-api.py" status)" || true
+    say "OpenReview: ${openreview_status:-无法检查}"
+  else
+    say "OpenReview: 缺少 Python 3（仅 OpenReview 下载需要）"
+  fi
   local pw
   if pw="$(node "$SKILL_DIR/scripts/lib/ensure-playwright.mjs" --status 2>/dev/null)"; then
     say "playwright: ${pw}"
@@ -261,6 +284,7 @@ remove_credentials() {
 
 case "$MODE" in
   --check) check_all ;;
+  --openreview) configure_openreview ;;
   --remove-credentials) remove_credentials ;;
   --reset) remove_credentials; configure_credentials; check_all ;;
   install)
@@ -276,8 +300,9 @@ case "$MODE" in
       && say "API key 已配置，跳过" || configure_api_keys
     say "[4/4] playwright 依赖（会话续命/无头下载）"
     ensure_playwright
+    offer_openreview
     check_all
     printf '\n%s\n' "完成！以后对 AI 助手说「用 get-paper 下载 <论文 DOI/标题>」即可。"
     ;;
-  *) die "未知参数: ${MODE} （可用: --check | --reset | --remove-credentials [--no-gui]）" ;;
+  *) die "未知参数: ${MODE} （可用: --check | --reset | --remove-credentials | --openreview [--no-gui]）" ;;
 esac

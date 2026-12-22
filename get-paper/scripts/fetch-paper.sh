@@ -2,6 +2,7 @@
 # fetch-paper.sh — download a paper PDF with session cookies and validate it.
 #
 # Usage: fetch-paper.sh <url> <output.pdf> [--referer URL] [--page-only] [--cookie-jar PATH] [--no-verify]
+#   OpenReview forum/PDF URLs use the authenticated OpenReview API.
 #   --page-only   the target is an HTML page (visit it to build DB session cookies); exit 0 on HTML
 #   --no-verify   skip pdftotext integrity check (still checks %PDF- header)
 # Exit codes:
@@ -25,7 +26,25 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$URL" ] && [ -n "$OUT" ] || { echo "usage: fetch-paper.sh <url> <output.pdf> [options]" >&2; exit 6; }
 
-command -v curl >/dev/null || { echo "curl is required" >&2; exit 6; }
+# OpenReview uses its authenticated API; WebVPN cookies are unrelated.
+OPENREVIEW=0
+if [ "$PAGE_ONLY" = 0 ]; then
+  case "$URL" in
+    https://openreview.net/*|https://www.openreview.net/*)
+      openreview_path="${URL#https://}"
+      openreview_path="${openreview_path#*/}"
+      openreview_path="${openreview_path%%[?#]*}"
+      case "$openreview_path" in
+        forum|pdf) OPENREVIEW=1 ;;
+      esac
+      ;;
+  esac
+fi
+umask 077
+
+if [ "$OPENREVIEW" = 0 ]; then
+  command -v curl >/dev/null || { echo "curl is required" >&2; exit 6; }
+fi
 mkdir -p "$(dirname "$JAR")" "$(dirname "$OUT")"
 TMP="$(mktemp "${TMPDIR:-/tmp}/fetch-paper.XXXXXX")"
 META="$(mktemp "${TMPDIR:-/tmp}/fetch-paper-meta.XXXXXX")"
@@ -34,14 +53,22 @@ trap 'rm -f "$TMP" "$META"' EXIT
 REF_ARGS=()
 [ -n "$REFERER" ] && REF_ARGS=(-H "Referer: $REFERER")
 
-CODE=$(curl -sL --max-time 120 --connect-timeout 20 \
-  -A "$UA" ${REF_ARGS[@]+"${REF_ARGS[@]}"} \
-  -b "$JAR" -c "$JAR" \
-  -o "$TMP" \
-  -w '%{http_code}\t%{content_type}\t%{url_effective}\t%{size_download}' \
-  "$URL" 2>"$META") || { echo "curl error: $(cat "$META")" >&2; exit 4; }
-
-IFS=$'\t' read -r HTTP_CODE CONTENT_TYPE FINAL_URL SIZE <<<"$CODE"
+if [ "$OPENREVIEW" = 1 ]; then
+  OPENREVIEW_PYTHON=python3
+  case "${OSTYPE:-}" in
+    msys*|cygwin*|win32*) OPENREVIEW_PYTHON=python ;;
+  esac
+  command -v "$OPENREVIEW_PYTHON" >/dev/null || { echo "Python 3 is required for OpenReview" >&2; exit 6; }
+  "$OPENREVIEW_PYTHON" "$(dirname "$0")/openreview-api.py" download "$URL" "$TMP" || exit 2
+  HTTP_CODE=200; CONTENT_TYPE=application/pdf; FINAL_URL="$URL"; SIZE=$(wc -c < "$TMP" | tr -d ' ')
+else
+  CODE=$(curl -sL --max-time 120 --connect-timeout 20 \
+    -A "$UA" ${REF_ARGS[@]+"${REF_ARGS[@]}"} \
+    -b "$JAR" -c "$JAR" -o "$TMP" \
+    -w '%{http_code}\t%{content_type}\t%{url_effective}\t%{size_download}' \
+    "$URL" 2>"$META") || { echo "curl error: $(cat "$META")" >&2; exit 4; }
+  IFS=$'\t' read -r HTTP_CODE CONTENT_TYPE FINAL_URL SIZE <<<"$CODE"
+fi
 
 log() { echo "[$HTTP_CODE] type=${CONTENT_TYPE:-?} bytes=$SIZE url=$FINAL_URL" >&2; }
 

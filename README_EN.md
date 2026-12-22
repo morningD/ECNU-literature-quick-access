@@ -63,12 +63,13 @@ Then just browse normally: visiting IEEE/ACM/ScienceDirect etc. auto-redirects t
 
 A paper-download skill for AI assistants. Tell your assistant "download this paper" and it automatically: **resolves the DOI (5-source cross-validation) → prefers open-access copies (arXiv/ACL/AAAI/repositories) → falls back to paywalled databases via the ECNU WebVPN proxy → verifies PDF integrity**.
 
-Four input forms are supported: **paper title** / **DOI** / **arXiv ID or URL** / **a scholar's Google Scholar link** (fetches the list and batch-downloads).
+Four input forms are supported: **paper title** / **DOI** / **arXiv ID or paper URL (including OpenReview)** / **a scholar's Google Scholar link** (fetches the list and batch-downloads).
 
 ### Verified routes (all tested)
 
 | Source | Route | Status |
 |--------|-------|--------|
+| OpenReview | official API (account required; client auto-installed) | ✅ verified |
 | arXiv / OA repositories / ACL Anthology / AAAI / MDPI | direct open download | ✅ |
 | ACM Digital Library (incl. VLDB/PACMMOD) | curl + WebVPN session | ✅ |
 | IEEE Xplore (3 steps: article page → stamp warm-up → getPDF) | curl + WebVPN session | ✅ |
@@ -98,6 +99,8 @@ bash get-paper/setup.sh --remove-credentials  # remove credentials
 
 Stuck? Check **[get-paper/FAQ.md](./get-paper/FAQ.md)** first (organized by symptom: setup, download failures, rate limits, known limitations).
 
+OpenReview setup is optional. Configure it later with `bash get-paper/setup.sh --openreview` (or `setup.ps1 -OpenReview` on Windows). The first download prepares the Python client automatically.
+
 ### Usage examples
 
 **Conversational** (say this to an AI assistant with the skill installed):
@@ -118,6 +121,7 @@ node get-paper/scripts/resolve.mjs doi "10.18653/v1/2025.findings-acl.259"      
 node get-paper/scripts/resolve.mjs author "Bingsheng He" --since 2015               # author → papers
 node get-paper/scripts/proxy-url.js "https://ieeexplore.ieee.org/document/9644782"  # → proxy URL
 bash get-paper/scripts/fetch-paper.sh "https://arxiv.org/pdf/2508.04586" paper.pdf  # download + verify
+bash get-paper/setup.sh --openreview                                         # OpenReview credentials (optional)
 node get-paper/scripts/renew-session.mjs                                           # renew WebVPN session
 ```
 

@@ -63,12 +63,13 @@
 
 面向 AI 助手的论文自动下载 skill。给助手一句「下载这篇论文」，它自动完成：**解析 DOI（五源交叉验证）→ 公开副本优先（arXiv/ACL/AAAI/仓库 OA）→ 付费库走 ECNU WebVPN 代理 → PDF 完整性验证**。
 
-支持四种输入：**论文标题** / **DOI** / **arXiv ID 或 URL** / **学者 Google Scholar 链接**（自动抓列表批量下载）。
+支持四种输入：**论文标题** / **DOI** / **arXiv ID 或论文 URL（含 OpenReview）** / **学者 Google Scholar 链接**（自动抓列表批量下载）。
 
 ### 已验证路线（全部实测）
 
 | 来源 | 路线 | 状态 |
 |------|------|------|
+| OpenReview | 官方 API（需配置账号；客户端自动安装） | ✅ 已验证 |
 | arXiv / OA 仓库 / ACL Anthology / AAAI / MDPI | 公开直下 | ✅ |
 | ACM Digital Library（含 VLDB/PACMMOD） | curl + WebVPN 会话 | ✅ |
 | IEEE Xplore（三步：论文页 → stamp 预热 → getPDF） | curl + WebVPN 会话 | ✅ |
@@ -100,6 +101,8 @@ bash get-paper/setup.sh --remove-credentials # 清除凭据
 
 排不上号的问题先看 **[get-paper/FAQ.md](./get-paper/FAQ.md)**（安装/下载失败/限流/已知限制，按症状排查）。
 
+OpenReview 是可选配置。安装时可以跳过，之后用 `bash get-paper/setup.sh --openreview` 补配（Windows 用 `setup.ps1 -OpenReview`）。首次下载时会自动准备 Python 客户端。
+
 ### 使用示例
 
 **对话式**（对已装 skill 的 AI 助手说）：
@@ -120,6 +123,7 @@ node get-paper/scripts/resolve.mjs doi "10.18653/v1/2025.findings-acl.259"     #
 node get-paper/scripts/resolve.mjs author "Bingsheng He" --since 2015          # 学者→论文列表
 node get-paper/scripts/proxy-url.js "https://ieeexplore.ieee.org/document/9644782"  # →代理URL
 bash get-paper/scripts/fetch-paper.sh "https://arxiv.org/pdf/2508.04586" paper.pdf  # 下载+验证
+bash get-paper/setup.sh --openreview                                         # OpenReview credentials (optional)
 node get-paper/scripts/renew-session.mjs                                      # 会话过期一键续命
 ```
 

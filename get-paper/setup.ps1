@@ -1,11 +1,12 @@
 # get-paper Windows 配置脚本
-# 用法: powershell -ExecutionPolicy Bypass -File setup.ps1 [-Check] [-Reset] [-RemoveCredentials]
+# 用法: powershell -ExecutionPolicy Bypass -File setup.ps1 [-Check] [-Reset] [-RemoveCredentials] [-OpenReview]
 # 凭据以 DPAPI（按当前用户加密）保存到 ~/.config/get-paper/credentials.json.bin，
 # 读取端 sso-login.mjs 经 PowerShell 解密，与 setup.sh 的钥匙串方案等效
 param(
   [switch]$Check,
   [switch]$Reset,
-  [switch]$RemoveCredentials
+  [switch]$RemoveCredentials,
+  [switch]$OpenReview
 )
 
 $ErrorActionPreference = "Stop"
@@ -70,15 +71,26 @@ function Remove-All {
   Say "已清除凭据"
 }
 
+function Configure-OpenReview {
+  if (-not (Get-Command python -ErrorAction SilentlyContinue)) { Warn "OpenReview 需要 Python 3"; return 1 }
+  & python (Join-Path $SkillDir "scripts\openreview-api.py") setup | Out-Host
+  return $LASTEXITCODE
+}
+
 function Check-All {
   Say "运行环境: Windows PowerShell $($PSVersionTable.PSVersion)"
   $linked = @($SkillLinks | Where-Object { Test-Path $_.Path }).Count
   Say "skill 目录联接: $linked/$($SkillLinks.Count)（.agents 必装；.zcode / .opencode 按所用客户端）"
   Say "凭据: $(if (Test-Credentials) { '✓' } else { '未配置' })"
+  if (Get-Command python -ErrorAction SilentlyContinue) {
+    $openReviewStatus = & python (Join-Path $SkillDir "scripts\openreview-api.py") status
+    Say "OpenReview: $openReviewStatus"
+  } else { Say "OpenReview: 缺少 Python 3（仅 OpenReview 下载需要）" }
   $pw = & node (Join-Path $SkillDir "scripts\lib\ensure-playwright.mjs") --status 2>$null
   Say "playwright: $(if ($LASTEXITCODE -eq 0) { "$($pw[-1])" } else { '未安装（运行时自动装）' })"
 }
 
+if ($OpenReview) { exit (Configure-OpenReview) }
 if ($RemoveCredentials) { Remove-All; exit 0 }
 if ($Check) { Check-All; exit 0 }
 if ($Reset) { Remove-All; Install-SkillLink; Configure-Credentials; Check-All; exit 0 }
@@ -89,6 +101,12 @@ Say "[2/3] 配置凭据"
 if (Test-Credentials) { Say "凭据已配置（重置请加 -Reset）" } else { Configure-Credentials }
 Say "[3/3] playwright 依赖（会话续命/无头下载）"
 Ensure-Playwright
+if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and (Get-Command python -ErrorAction SilentlyContinue)) {
+  & python (Join-Path $SkillDir "scripts\openreview-api.py") status | Out-Null
+  if ($LASTEXITCODE -ne 0 -and (Read-Host "现在配置 OpenReview 账号？[y/N]") -match '^y(es)?$') {
+    if ((Configure-OpenReview) -ne 0) { Warn "可稍后用 -OpenReview 重试" }
+  }
+}
 Check-All
 Write-Host ""
 Say "完成！以后对 AI 助手说「用 get-paper 下载 <论文 DOI/标题>」即可。"

@@ -29,7 +29,7 @@ trigger: Use when the user asks to download / fetch / 获取 / 下载 a paper, P
 
 ```
 Step 0  解析输入 → (DOI | arXiv ID | URL | 标题→DOI)
-Step 1  公开渠道：arXiv 直链 → resolve.mjs doi 的 oaPdf  （无需登录，多数论文在这里结束）
+Step 1  公开渠道：OpenReview API / arXiv 直链 → resolve.mjs doi 的 oaPdf
 Step 2  ECNU proxy：URL 转换 → 确认 WebVPN session → 数据库 PDF URL → 下载
 Step 3  验证：文件头 %PDF- + pdftotext 完整性检查
 Step 4  报告：每篇 成功(路径+大小) / 失败(原因+建议)
@@ -42,6 +42,7 @@ Step 4  报告：每篇 成功(路径+大小) / 失败(原因+建议)
 - URL → 直接看 host：
   - 出版社域名（`ieeexplore.ieee.org`、`dl.acm.org`、`sciencedirect.com`、`link.springer.com`…）→ 转 DOI（ACM/IEEE 的 URL 里通常含 DOI 或 arnumber）后走 Step 2。
   - `arxiv.org` → arXiv ID，走 Step 1。
+  - `openreview.net/forum?id=...` 或 `/pdf?id=...` → 直接走 Step 1，不需要 WebVPN。
 - 只有标题 → 用解析模块（**不要手写单源 curl**）：
   ```bash
   node "$SKILL_DIR/scripts/resolve.mjs" title "<标题>"
@@ -52,7 +53,26 @@ Step 4  报告：每篇 成功(路径+大小) / 失败(原因+建议)
 
 输出文件名约定：默认 `{doi-slug}.pdf`，doi-slug = DOI 小写后把非 `[a-z0-9-]` 字符替换为 `-`（小写、非 [a-z0-9-] 字符替换为 -）。输出目录由用户指定，未指定时用 `~/Downloads/`（Windows 为 `%USERPROFILE%\Downloads`），目录不存在则先创建——不要落到项目目录里。
 
-## Step 1 — 公开渠道（优先，无需任何登录）
+## Step 1 — 公开渠道（优先）
+
+**OpenReview**（通过官方 API 登录下载）：
+
+安装 get-paper 时可选配 OpenReview。已安装的用户也可在本机交互终端单独配置账号（不要让助手索取或记录密码）：
+
+```bash
+bash "$SKILL_DIR/setup.sh" --openreview
+```
+
+Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。两套 setup 的检查模式均会显示凭据状态。
+
+凭据单独保存在 macOS Keychain 或 Linux Secret Service；Windows 使用当前用户的 DPAPI 加密文件 `~/.config/get-paper/openreview-credentials.bin`。首次下载时自动将官方客户端安装到 `~/.config/get-paper/openreview-venv`，后续复用；需要 Python 3、venv/pip 和首次安装的网络。下载时自动读取凭据并登录；如果启用多因素认证，官方客户端会要求用户完成验证。无交互终端时请用户在本机完成配置和验证。
+
+```bash
+"$SKILL_DIR/scripts/fetch-paper.sh" "https://openreview.net/forum?id=<PAPER_ID>" out.pdf
+# 也支持 https://openreview.net/pdf?id=<PAPER_ID>
+```
+
+使用 API v2 获取 PDF，明确返回 404 时再尝试旧版 v1；结果继续经过 PDF 完整性验证。默认文件名可用 `openreview-<PAPER_ID>.pdf`。受限论文需要账号有权限；登录不保证免于限流，遇到 429 后应等待。官方客户端可能按自身策略重试请求。
 
 **arXiv**（有 arXiv ID 时直接下，跳过其余）：
 
@@ -69,7 +89,7 @@ node "$SKILL_DIR/scripts/resolve.mjs" doi "<DOI>"
 
 拿到 `oaPdf` 后同样用 `fetch-paper.sh` 下载；`arxiv` 字段非空时也可构造 `https://arxiv.org/pdf/{arxiv}` 直下。
 
-任一公开渠道成功 → 直接进 Step 3。`oaPdf`/`arxiv` 均空 → 进 Step 2。
+任一公开渠道成功 → 直接进 Step 3。对于有 DOI 的论文，`oaPdf`/`arxiv` 均空时可进 Step 2。
 
 ## Step 2 — ECNU WebVPN 代理（付费数据库）
 

@@ -45,7 +45,9 @@ jobs:
           done
 
       - name: Check setup.sh syntax
-        run: bash -n get-paper/setup.sh
+        run: |
+          bash -n get-paper/setup.sh
+          bash -n get-paper/scripts/fetch-paper.sh
 
       - name: Check setup.ps1 syntax
         shell: pwsh
@@ -58,3 +60,8 @@ jobs:
       # 纯本地确定性（隔离 XDG + stub playwright），无网络；resolve 红绿灯依赖线上 API，不入 CI
       - name: Playwright loader red/green tests
         run: node get-paper/scripts/test-playwright.mjs
+
+      - name: OpenReview API and credential tests
+        run: |
+          node get-paper/scripts/test-openreview.mjs
+          PYTHONDONTWRITEBYTECODE=1 python3 get-paper/scripts/test-openreview-credentials.py

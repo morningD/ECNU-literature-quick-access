@@ -1,6 +1,6 @@
 # 数据库 PDF 下载模式参考
 
-所有 URL 均指**原始域名**形式，用 `scripts/proxy-url.js` 转成 proxy 域名后访问。
+付费数据库的 URL 均指**原始域名**形式，用 `scripts/proxy-url.js` 转成 proxy 域名后访问；公开源直接访问。
 `fetch-paper.sh` 自动带 cookie jar（`~/.config/get-paper/cookies.txt`）和浏览器 UA。
 
 ## 已验证模式（在 ECNU proxy 下实测通过）
@@ -48,6 +48,13 @@
 
 - Springer：`https://link.springer.com/content/pdf/{DOI}.pdf`（DOI 原样含斜杠）
 - Nature：论文页 `https://www.nature.com/articles/{article-id}`，PDF 即 `https://www.nature.com/articles/{article-id}.pdf`
+
+### OpenReview（公开论文无需 proxy）
+
+- 论文页：`https://openreview.net/forum?id={id}`；PDF：`https://openreview.net/pdf?id={id}`。
+- 在交互式终端运行 `bash setup.sh --openreview`（Windows 用 `setup.ps1 -OpenReview`），凭据保存在独立的系统凭据存储中；首次下载自动安装官方客户端至共享虚拟环境。
+- `fetch-paper.sh` 使用论文 ID 调用已认证的 API v2，404 时尝试 API v1。受限论文需要相应账户权限；429 时等待冷却，登录不保证免于限流。
+- 已用真实账号从 [Attention Is All You Need](https://openreview.net/forum?id=2q334K-GjaL) 的论文页下载，并通过 PDF 文件头与 `pdftotext` 检查。
 
 ### arXiv（无需 proxy）
 

@@ -46,6 +46,9 @@ A: 正常。点「总是允许」后静默。如果点了「拒绝」，后续�
 
 ## 下载失败
 
+**Q: OpenReview 如何登录？**
+A: 在交互终端运行 `bash get-paper/setup.sh --openreview`，Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。凭据保存在独立的系统凭据存储中，首次下载自动安装官方客户端到独立共享环境，需 Python 3、venv/pip 和网络；下载时调用官方 API 登录，启用多因素认证时需完成验证。登录不保证不会被限流，遇到 429 应等待。
+
 **Q: fetch-paper.sh 退出码 3（SESSION_EXPIRED）？**
 A: WebVPN 会话过期。一条命令续命（无头浏览器自动登录，凭据来自钥匙串）：
 ```bash
