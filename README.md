@@ -101,7 +101,7 @@ bash get-paper/setup.sh --remove-credentials # 清除凭据
 
 排不上号的问题先看 **[get-paper/FAQ.md](./get-paper/FAQ.md)**（安装/下载失败/限流/已知限制，按症状排查）。
 
-OpenReview 是可选配置。安装时可以跳过，之后用 `bash get-paper/setup.sh --openreview` 补配（Windows 用 `setup.ps1 -OpenReview`）。首次下载时会自动准备 Python 客户端。
+OpenReview 可在安装时配置，也可之后单独运行 `bash get-paper/setup.sh --openreview`。Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。下载需要 Python 3。首次下载会通过网络自动安装官方客户端，后续直接复用。配置状态可用 `setup.sh --check` 或 `setup.ps1 -Check` 查看。
 
 ### 使用示例
 
@@ -123,7 +123,7 @@ node get-paper/scripts/resolve.mjs doi "10.18653/v1/2025.findings-acl.259"     #
 node get-paper/scripts/resolve.mjs author "Bingsheng He" --since 2015          # 学者→论文列表
 node get-paper/scripts/proxy-url.js "https://ieeexplore.ieee.org/document/9644782"  # →代理URL
 bash get-paper/scripts/fetch-paper.sh "https://arxiv.org/pdf/2508.04586" paper.pdf  # 下载+验证
-bash get-paper/setup.sh --openreview                                         # OpenReview credentials (optional)
+bash get-paper/scripts/fetch-paper.sh "https://openreview.net/forum?id=2q334K-GjaL" openreview-test.pdf
 node get-paper/scripts/renew-session.mjs                                      # 会话过期一键续命
 ```
 
@@ -131,9 +131,10 @@ node get-paper/scripts/renew-session.mjs                                      # 
 
 ### 隐私与安全
 
+- OpenReview 账号凭据单独保存在系统凭据存储中（macOS Keychain、Linux Secret Service 或 Windows DPAPI）。在 macOS 上，运行配置脚本即可写入钥匙串。
 - SSO 凭据只存本机（钥匙串 / secret-tool / 600 权限文件），登录请求直达学校 SSO，**不经过任何第三方**
 - 会话 cookie 与 API key 均在 `~/.config/get-paper/`（600 权限）
-- 本仓库不含任何个人凭据；PDF 从出版商/学校官方 WebVPN 代理下载
+- 本仓库不含任何个人凭据；PDF 由正文来源提供，包括 OpenReview、出版商及学校官方 WebVPN 代理
 
 ### 测试与维护
 
@@ -144,7 +145,7 @@ node get-paper/scripts/test-playwright.mjs  # playwright 加载红绿灯测试�
 node get-paper/scripts/update-mapping.mjs   # 油猴映射表更新后同步
 ```
 
-测试集在 `get-paper/data/`，预期值全部来自权威 API 实测，欢迎 PR 补充新出版商 case。CI（`.github/workflows/check.yml`）自动跑 skill 脚本语法检查 + playwright 加载红绿灯测试——确定性、无网络的检查才入 CI；解析器与下载路线回归依赖线上 API/订阅凭据，请本地跑。
+测试集在 `get-paper/data/`，预期值全部来自权威 API 实测，欢迎 PR 补充新出版商 case。CI（`.github/workflows/check.yml`）自动跑 skill 脚本语法检查、Playwright 加载测试和 OpenReview 离线测试——确定性、无网络的检查才入 CI；解析器与下载路线回归依赖线上 API/订阅凭据，请本地跑。
 
 ---
 

@@ -99,7 +99,7 @@ bash get-paper/setup.sh --remove-credentials  # remove credentials
 
 Stuck? Check **[get-paper/FAQ.md](./get-paper/FAQ.md)** first (organized by symptom: setup, download failures, rate limits, known limitations).
 
-OpenReview setup is optional. Configure it later with `bash get-paper/setup.sh --openreview` (or `setup.ps1 -OpenReview` on Windows). The first download prepares the Python client automatically.
+Configure OpenReview during setup or later with `bash get-paper/setup.sh --openreview`. On Windows, run `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`. Downloads require Python 3. The first download installs the official client over the network and later runs reuse it. Check account setup with `setup.sh --check` or `setup.ps1 -Check`.
 
 ### Usage examples
 
@@ -121,7 +121,7 @@ node get-paper/scripts/resolve.mjs doi "10.18653/v1/2025.findings-acl.259"      
 node get-paper/scripts/resolve.mjs author "Bingsheng He" --since 2015               # author → papers
 node get-paper/scripts/proxy-url.js "https://ieeexplore.ieee.org/document/9644782"  # → proxy URL
 bash get-paper/scripts/fetch-paper.sh "https://arxiv.org/pdf/2508.04586" paper.pdf  # download + verify
-bash get-paper/setup.sh --openreview                                         # OpenReview credentials (optional)
+bash get-paper/scripts/fetch-paper.sh "https://openreview.net/forum?id=2q334K-GjaL" openreview-test.pdf
 node get-paper/scripts/renew-session.mjs                                           # renew WebVPN session
 ```
 
@@ -129,9 +129,10 @@ node get-paper/scripts/renew-session.mjs                                        
 
 ### Privacy & security
 
+- OpenReview credentials use a separate entry in the system credential store (macOS Keychain, Linux Secret Service, or Windows DPAPI). On macOS, the setup command creates the Keychain entry.
 - SSO credentials stay on your machine (Keychain / secret-tool / 600-perm file); login requests go directly to the university SSO — **never through any third party**
 - Session cookies and API keys live in `~/.config/get-paper/` (600 permissions)
-- This repository contains no personal credentials; PDFs are downloaded from publishers / the official university WebVPN proxy
+- This repository contains no personal credentials; PDFs come from sources including OpenReview, publishers, and the official university WebVPN proxy
 
 ### Tests & maintenance
 
@@ -142,7 +143,7 @@ node get-paper/scripts/test-playwright.mjs  # playwright loader red/green tests 
 node get-paper/scripts/update-mapping.mjs   # sync mapping from the userscript
 ```
 
-Test suites live in `get-paper/data/`; all expectations are verified against authoritative APIs. PRs adding new publisher cases are welcome. CI (`.github/workflows/check.yml`) runs skill script syntax checks plus the playwright loader tests — deterministic, network-free checks only; the resolver and download-route regressions depend on live APIs / subscription credentials, run them locally.
+Test suites live in `get-paper/data/`; all expectations are verified against authoritative APIs. PRs adding new publisher cases are welcome. CI (`.github/workflows/check.yml`) runs skill script syntax checks, Playwright loader tests, and offline OpenReview tests — deterministic, network-free checks only; the resolver and download-route regressions depend on live APIs / subscription credentials, run them locally.
 
 ---
 

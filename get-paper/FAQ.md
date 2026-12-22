@@ -47,7 +47,11 @@ A: 正常。点「总是允许」后静默。如果点了「拒绝」，后续�
 ## 下载失败
 
 **Q: OpenReview 如何登录？**
-A: 在交互终端运行 `bash get-paper/setup.sh --openreview`，Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。凭据保存在独立的系统凭据存储中，首次下载自动安装官方客户端到独立共享环境，需 Python 3、venv/pip 和网络；下载时调用官方 API 登录，启用多因素认证时需完成验证。登录不保证不会被限流，遇到 429 应等待。
+A: 在交互终端运行 `bash get-paper/setup.sh --openreview`，Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。凭据保存在独立的系统凭据存储中，首次下载自动安装官方客户端到独立共享环境，需 Python 3、venv/pip 和网络；下载时调用官方 API 登录，启用多因素认证时需完成验证。遇到 429 时请等待。
+
+**Q: macOS 上还需要手动创建 OpenReview 钥匙串条目吗？**
+
+A: 配置命令会自动创建条目。首次读取时如果 macOS 提示授权，可在系统对话框中允许访问。更换账号或修改密码后，重新运行配置命令即可。
 
 **Q: fetch-paper.sh 退出码 3（SESSION_EXPIRED）？**
 A: WebVPN 会话过期。一条命令续命（无头浏览器自动登录，凭据来自钥匙串）：
