@@ -127,6 +127,8 @@ bash get-paper/scripts/fetch-paper.sh "https://openreview.net/forum?id=2q334K-Gj
 node get-paper/scripts/renew-session.mjs                                      # 会话过期一键续命
 ```
 
+OpenReview 有专用的批量入口。把链接放在 `openreview-urls.txt` 中（每行一个），运行 `python3 get-paper/scripts/openreview-api.py batch openreview-urls.txt ~/Downloads/openreview`。一批只登录一次，遇到 429 保存进度后退出，冷却后可用原命令续跑。
+
 **批量摊派**：skill 手册经过 subagent 自足性测试，可把批量下载任务摊派给多个 AI subagent 并行执行（见 [DEVLOG.md](./get-paper/DEVLOG.md) 测试记录）。
 
 ### 隐私与安全

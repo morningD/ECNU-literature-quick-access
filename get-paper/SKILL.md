@@ -74,6 +74,16 @@ Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -Op
 
 使用 API v2 获取 PDF，明确返回 404 时再尝试旧版 v1；结果继续经过 PDF 完整性验证。默认文件名可用 `openreview-<PAPER_ID>.pdf`。受限论文需要账号有权限；登录不保证免于限流，遇到 429 后应等待。官方客户端可能按自身策略重试请求。
 
+**OpenReview 批量下载**（两篇及以上优先使用此入口）：
+
+将 OpenReview 论文页或 PDF 链接写入 UTF-8 文本文件，每行一个链接。重复 ID 只处理一次，空行和以 `#` 开头的行会被跳过。
+
+```bash
+python3 "$SKILL_DIR/scripts/openreview-api.py" batch openreview-urls.txt "$HOME/Downloads/openreview"
+```
+
+每批只登录一次，请求间隔 2.5 秒。每篇经 PDF 文件头和 `pdftotext` 验证后才保存为 `openreview-<ID>.pdf`。输出目录中的 `openreview-progress.json` 记录已完成、失败和待处理项。收到 429 时立即保存进度并以退出码 2 停止，报告记录服务端提供的 `Retry-After`。等限流解除后，用相同清单和输出目录重跑，已通过校验的 PDF 会被跳过。
+
 **arXiv**（有 arXiv ID 时直接下，跳过其余）：
 
 ```bash

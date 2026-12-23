@@ -125,6 +125,8 @@ bash get-paper/scripts/fetch-paper.sh "https://openreview.net/forum?id=2q334K-Gj
 node get-paper/scripts/renew-session.mjs                                           # renew WebVPN session
 ```
 
+For OpenReview, put one URL per line in `openreview-urls.txt` and run `python3 get-paper/scripts/openreview-api.py batch openreview-urls.txt ~/Downloads/openreview`. Each batch signs in once and saves progress before exiting on HTTP 429. Run the same command to resume after the rate limit clears.
+
 **Batch dispatch**: the skill manual passed subagent self-sufficiency tests — batch download tasks can be dispatched to multiple AI subagents in parallel (see [DEVLOG.md](./get-paper/DEVLOG.md)).
 
 ### Privacy & security

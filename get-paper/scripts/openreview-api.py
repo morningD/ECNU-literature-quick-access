@@ -8,13 +8,18 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.parse import parse_qs, urlsplit
 
 SERVICE = 'get-paper-openreview'
 ACCOUNT = 'credentials'
+OPENREVIEW_V2 = 'https://api2.openreview.net'
+OPENREVIEW_V1 = 'https://api.openreview.net'
+BATCH_DELAY = 2.5
 CONF_DIR = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'get-paper'
 DPAPI_FILE = CONF_DIR / 'openreview-credentials.bin'
 VENV_DIR = CONF_DIR / 'openreview-venv'
@@ -154,7 +159,7 @@ def download(url, output):
     creds = load_credentials()
     openreview = ensure_client()
     try:
-        client = openreview.api.OpenReviewClient(baseurl='https://api2.openreview.net', **creds)
+        client = openreview.api.OpenReviewClient(baseurl=OPENREVIEW_V2, **creds)
         try:
             pdf = client.get_pdf(note)
         except openreview.OpenReviewException as exc:
@@ -162,7 +167,7 @@ def download(url, output):
             if not isinstance(error, dict) or error.get('status') != 404:
                 raise
             # Old venues may use API v1. Reuse the authenticated token.
-            legacy = openreview.Client(baseurl='https://api.openreview.net', token=client.token)
+            legacy = openreview.Client(baseurl=OPENREVIEW_V1, token=client.token)
             pdf = legacy.get_pdf(note)
     except Exception as exc:
         detail = exc.args[0] if exc.args else None
@@ -179,6 +184,153 @@ def download(url, output):
     Path(output).write_bytes(pdf)
 
 
+class BatchRateLimited(Exception):
+    def __init__(self, retry_after):
+        self.retry_after = retry_after
+
+
+def batch_notes(list_path):
+    notes = {}
+    for line_number, line in enumerate(Path(list_path).read_text(encoding='utf-8-sig').splitlines(), 1):
+        url = line.strip()
+        if not url or url.startswith('#'):
+            continue
+        try:
+            note = paper_id(url)
+        except ValueError as exc:
+            raise ValueError(f'Invalid OpenReview URL on line {line_number}: {exc}') from None
+        key = note.casefold()
+        if key in notes and notes[key] != note:
+            raise ValueError(f'OpenReview IDs on line {line_number} would collide on a case-insensitive filesystem')
+        notes[key] = note
+    if not notes:
+        raise ValueError('The OpenReview URL list is empty')
+    return list(notes.values())
+
+
+def verify_batch_pdf(path, pdftotext):
+    with path.open('rb') as pdf:
+        if pdf.read(5) != b'%PDF-':
+            raise ValueError('response is not a PDF')
+    if subprocess.run([pdftotext, str(path), '-'], stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL, timeout=60).returncode:
+        raise ValueError('PDF validation failed')
+
+
+def atomic_batch_write(path, data, pdftotext=None):
+    fd, name = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, 'wb') as output:
+            output.write(data)
+        if pdftotext:
+            verify_batch_pdf(temporary, pdftotext)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def batch_download(list_path, output_dir):
+    notes = batch_notes(list_path)
+    pdftotext = shutil.which('pdftotext')
+    if not pdftotext:
+        raise RuntimeError('OpenReview batch downloads require pdftotext to validate PDFs')
+    output_dir = Path(output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    progress_path = output_dir / 'openreview-progress.json'
+    items = [{'id': note, 'file': f'openreview-{note}.pdf', 'status': 'pending'} for note in notes]
+
+    def save_progress(rate_limit=None):
+        progress = {'items': items}
+        if rate_limit is not None:
+            progress['rate_limit'] = rate_limit
+        atomic_batch_write(progress_path, (json.dumps(progress, indent=2) + '\n').encode('utf-8'))
+
+    for item in items:
+        path = output_dir / item['file']
+        if path.exists():
+            try:
+                verify_batch_pdf(path, pdftotext)
+            except (ValueError, OSError, subprocess.TimeoutExpired):
+                continue
+            item['status'] = 'cached'
+
+    pending = [item for item in items if item['status'] == 'pending']
+    save_progress()
+    if not pending:
+        print(f'All {len(items)} PDFs already validated. Progress: {progress_path}')
+        return 0
+
+    creds = load_credentials()
+    openreview = ensure_client()
+    try:
+        client = openreview.api.OpenReviewClient(baseurl=OPENREVIEW_V2, **creds)
+    except Exception as exc:
+        detail = exc.args[0] if exc.args else None
+        if isinstance(detail, dict) and detail.get('status') == 429:
+            save_progress({'phase': 'login'})
+            print(f'OpenReview login returned 429. Progress: {progress_path}', file=sys.stderr)
+            return 2
+        raise RuntimeError('OpenReview login failed; check credentials, MFA and network') from None
+
+    # Read HTTP status directly and disable the SDK's automatic PDF retries.
+    # Both API versions use the same authenticated session and Bearer token.
+    with client.session as session:
+        for base_url in (OPENREVIEW_V2, OPENREVIEW_V1):
+            adapter = session.get_adapter(base_url)
+            adapter.max_retries = adapter.max_retries.new(total=0)
+
+        next_request = 0
+
+        def fetch_pdf(base_url, note):
+            nonlocal next_request
+            remaining = next_request - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+            headers = {**client.headers, 'Accept': 'application/pdf'}
+            try:
+                with session.get(f'{base_url}/pdf', params={'id': note}, headers=headers,
+                                 timeout=(20, 120)) as response:
+                    if response.status_code == 429:
+                        retry_after = response.headers.get('Retry-After')
+                        raise BatchRateLimited(retry_after)
+                    if response.status_code == 404:
+                        return None
+                    if response.status_code != 200:
+                        raise ValueError(f'HTTP {response.status_code}')
+                    return response.content
+            except OSError as exc:
+                raise ValueError(f'request failed ({type(exc).__name__})') from None
+            finally:
+                next_request = time.monotonic() + BATCH_DELAY
+
+        for item in pending:
+            note = item['id']
+            try:
+                data = fetch_pdf(OPENREVIEW_V2, note)
+                if data is None:
+                    data = fetch_pdf(OPENREVIEW_V1, note)
+                if data is None:
+                    raise ValueError('PDF not found in API v1/v2')
+                atomic_batch_write(output_dir / item['file'], data, pdftotext)
+            except BatchRateLimited as exc:
+                item['status'] = 'rate_limited'
+                save_progress({'id': note, 'retry_after': exc.retry_after})
+                print(f'OpenReview returned 429 for {note}. Progress: {progress_path}', file=sys.stderr)
+                return 2
+            except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+                item.update(status='failed', error=str(exc))
+                print(f'Failed {note}: {exc}', file=sys.stderr)
+            else:
+                item['status'] = 'downloaded'
+                print(f"Verified {item['file']}", flush=True)
+            save_progress()
+
+    verified = sum(item['status'] in ('cached', 'downloaded') for item in items)
+    print(f'Validated {verified}/{len(items)} PDFs. Progress: {progress_path}')
+    return 0 if verified == len(items) else 2
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest='command', required=True)
@@ -187,6 +339,9 @@ def main():
     fetch = sub.add_parser('download')
     fetch.add_argument('url')
     fetch.add_argument('output')
+    batch = sub.add_parser('batch', help='download a list of OpenReview URLs with one login')
+    batch.add_argument('url_list', help='UTF-8 text file with one OpenReview URL per line')
+    batch.add_argument('output_dir')
     args = parser.parse_args()
     if args.command == 'status':
         try:
@@ -204,6 +359,8 @@ def main():
             raise RuntimeError('Email and password are required')
         save_credentials(username, password)
         print('OpenReview credentials saved in the system credential store')
+    elif args.command == 'batch':
+        return batch_download(args.url_list, args.output_dir)
     else:
         download(args.url, args.output)
 
