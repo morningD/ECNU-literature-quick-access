@@ -73,7 +73,7 @@
 | 来源 | 路线 | 状态 |
 |------|------|------|
 | OpenReview | 官方 API（需配置账号；客户端自动安装） | ✅ 已验证 |
-| 知网期刊 | 原站校外登录 + 独立浏览器，PDF 优先、CAJ 备选 | ✅ 已验证人工验证码后下载 PDF；CAJ 和学位论文待验证 |
+| 知网期刊及学位论文 | 原站校外登录 + 独立浏览器，PDF 优先、CAJ 备选 | ✅ 已实测期刊和学位论文 PDF；CAJ 实际下载待验证 |
 | arXiv / OA 仓库 / ACL Anthology / AAAI / MDPI | 公开直下 | ✅ |
 | ACM Digital Library（含 VLDB/PACMMOD） | curl + WebVPN 会话 | ✅ |
 | IEEE Xplore（三步：论文页 → stamp 预热 → getPDF） | curl + WebVPN 会话 | ✅ |

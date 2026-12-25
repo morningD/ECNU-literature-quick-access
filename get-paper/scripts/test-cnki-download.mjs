@@ -45,6 +45,12 @@ function pageWith(pdfVisible, pdfExists, cajVisible) {
 }
 assert.equal((await chooseFormat(pageWith(true, 1, true))).format, 'pdf');
 assert.equal((await chooseFormat(pageWith(false, 0, true), {settleMs: 0})).format, 'caj');
+let checks = 0;
+const delayed = { getByRole(_role, {name}) {
+  const pdf = name.test('PDF下载');
+  return { first() { return this; }, async isVisible() { if (pdf) return ++checks >= 2; return true; }, async count() { return 0; } };
+} };
+assert.equal((await chooseFormat(delayed, {settleMs: 700, timeoutMs: 1500})).format, 'pdf', 'wait for a delayed PDF before falling back to CAJ');
 await assert.rejects(chooseFormat(pageWith(false, 1, true), {timeoutMs: 1}), /不能推断/);
 await assert.rejects(chooseFormat(pageWith(false, 0, false), {timeoutMs: 1}), /未明确提供/);
 const creds = {username:'example',password:'synthetic'};

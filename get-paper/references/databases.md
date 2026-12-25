@@ -54,7 +54,7 @@
 - 知网原站使用校外机构登录，不转 ECNU WebVPN；代理首页检索故障见 [代理排查记录](../../PROXY_CHECK.md#知网新版首页检索故障edge-实测)。
 - get-paper 对 `kns.cnki.net/kcms2/article/abstract` 提供独立浏览器下载入口，复用 get-paper 学校凭据和独立知网会话，不依赖已有 Edge。具体命令、授权范围和人工验证码接力见 SKILL.md。
 - 优先 PDF；页面加载后无 PDF 入口才尝试 CAJ。验证码、403、权限和网络错误不是回退依据。PDF 需 `pdftotext` 校验，CAJ 仅识别文件头，标记 `recognized_unverified`。
-- 已实测独立浏览器通过学校认证、人工完成下载验证码，取得并校验期刊 PDF；CAJ 和学位论文尚待真实场景验证。全文权限以实际页面为准。
+- 已实测独立浏览器通过学校认证、人工完成下载验证码，取得并校验期刊 PDF；另实测使用已保存会话下载并校验学位论文 PDF。CAJ 尚待真实场景验证。全文权限以实际页面为准。
 
 ### OpenReview（公开论文无需 proxy）
 

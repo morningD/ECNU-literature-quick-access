@@ -51,6 +51,13 @@ class InspectTest(unittest.TestCase):
         result, code = module.inspect_file(Path("/nonexistent-cnki-test-file"))
         self.assertEqual((code, result["reason"]), (2, "read_error"))
 
+    def test_captcha_html_with_caj_extension_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "thesis.caj"
+            path.write_bytes(b"<html><title>Captcha</title></html>")
+            result, code = module.inspect_file(path)
+            self.assertEqual((code, result["reason"]), (2, "unknown_format"))
+
 
 if __name__ == "__main__":
     unittest.main()
