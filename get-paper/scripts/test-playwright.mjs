@@ -6,7 +6,7 @@
  *  green 必须符合预期；red = 断言失败需修复；yellow = 本机未安装共享包，跳过（非代码问题）。
  *  用法: node scripts/test-playwright.mjs [--id <case-id>]
  */
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -98,6 +98,22 @@ const cases = [
     run() {
       const { env } = makeStubEnv({});
       return checkRun(runDriver(env), this.id, { expectExit: 1, expectOut: '不可用' });
+    },
+  },
+  {
+    id: 'fresh-auto-install',
+    about: '无 Playwright 时调用 npm 安装共享包并加载',
+    run() {
+      if (process.platform === 'win32') return 'YELLOW（fake npm 测试需要 POSIX shell）';
+      const { root, env } = makeStubEnv({ extraStubs: ['stub'] });
+      const bin = join(root, 'bin');
+      mkdirSync(bin);
+      const npm = join(bin, 'npm');
+      writeFileSync(npm, '#!/bin/sh\nmkdir -p "$XDG_CONFIG_HOME/get-paper/node_modules"\ncp -R "$XDG_CONFIG_HOME/stub" "$XDG_CONFIG_HOME/get-paper/node_modules/playwright"\n');
+      chmodSync(npm, 0o700);
+      env.PATH = `${bin}:${env.PATH}`;
+      const driver = DRIVER.replace('autoInstall: false', 'autoInstall: true');
+      return checkRun(spawnSync(process.execPath, ['--input-type=module', '-e', driver], { env, encoding: 'utf8' }), this.id, { expectExit: 0, expectOut: 'LOADED:STUB-LAUNCHED' });
     },
   },
   {

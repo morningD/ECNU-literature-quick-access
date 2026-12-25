@@ -1,9 +1,12 @@
 // ==UserScript==
 // @name         ECNU 文献快速获取
 // @namespace    https://github.com/ecnu-literature-quick-access
-// @version      1.3.0
+// @version      1.3.2
 // @description  自动将学术网站 URL 跳转到华东师范大学 WebVPN 代理，支持 SSO 自动登录（精简版：仅匹配已知数据库域名）
 // @match        *://www.cnki.net/*
+// @match        https://fsso.cnki.net/*
+// @match        https://idp.ecnu.edu.cn/idp/profile/SAML2/Redirect/SSO*
+// @match        https://www-cnki-net-443.proxy.ecnu.edu.cn/*
 // @match        *://kns.cnki.net/*
 // @match        *://data.cnki.net/*
 // @match        *://r.cnki.net/*
@@ -97,6 +100,8 @@
 // @match        *://lib.ecnu.edu.cn/sjk/list.htm*
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        GM_getTab
+// @grant        GM_saveTab
 // @grant        GM_registerMenuCommand
 // @grant        GM_addStyle
 // @grant        GM_notification
@@ -147,6 +152,7 @@
       updateProgress: '进度',
       close: '关闭',
       noCredentials: '请先在设置中配置 SSO 账号密码',
+      cnkiLoginFailed: '知网机构登录未确认，请手动登录后重试',
       ssoAutoLogin: 'SSO 自动登录',
       ssoAutoLoginOn: '启用',
       ssoAutoLoginOff: '禁用',
@@ -181,6 +187,7 @@
       updateProgress: 'Progress',
       close: 'Close',
       noCredentials: 'Please configure SSO credentials in settings first',
+      cnkiLoginFailed: 'CNKI institutional login could not be confirmed; please sign in manually',
       ssoAutoLogin: 'SSO Auto Login',
       ssoAutoLoginOn: 'Enabled',
       ssoAutoLoginOff: 'Disabled',
@@ -383,6 +390,174 @@
   // §6. URL Redirect Logic (runs at document-start)
   // ============================================================
 
+  // CNKI's institution header is asynchronous. Only act on an explicit,
+  // stable logged-out state, and keep the original URL in Tampermonkey's
+  // per-tab storage (never in a URL or a shared cross-tab setting).
+  const CNKI_LOGIN = 'https://fsso.cnki.net/Shibboleth.sso/Login?entityID=https%3A%2F%2Fidp.ecnu.edu.cn%2Fidp%2Fshibboleth&target=https%3A%2F%2Ffsso.cnki.net%2Fsecure%2Fdefault.aspx';
+  const CNKI_FLOW_TTL = 3 * 60 * 1000;
+  const CNKI_COOLDOWN = 15 * 60 * 1000;
+
+  function cnkiTarget(value) {
+    try {
+      var url = new URL(value);
+      if (!url.username && !url.password &&
+          (url.origin === 'https://www.cnki.net' || url.origin === 'https://kns.cnki.net')) return url.href;
+    } catch (_) {}
+    return null;
+  }
+
+  function cnkiInstitutionState() {
+    var container = document.querySelector('.ecp_header_login_status');
+    var name = container && container.querySelector('.ecp_header_unitName');
+    var login = container && container.querySelector('#ecpHideUnit');
+    if (!container || !name || !login) return 'unknown';
+    var visible = function (element) {
+      var style = window.getComputedStyle(element);
+      return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+    };
+    if (visible(name) && name.textContent.trim()) return 'authenticated';
+    if (visible(login) && login.textContent.trim() === '机构登录' && !name.textContent.trim()) return 'unauthenticated';
+    return 'unknown';
+  }
+
+  function handleCnkiPage() {
+    var creds = getCredentials();
+    if (!GM_getValue('ssoAutoLogin', true) || !creds || !creds.username || !creds.password || window.top !== window.self) return;
+    GM_getTab(function (tab) {
+      var flow = tab.cnkiFlow;
+      var interacted = false;
+      var first = null;
+      document.addEventListener('pointerdown', function () { interacted = true; }, true);
+      document.addEventListener('keydown', function () { interacted = true; }, true);
+      function check() {
+        var captcha = document.querySelector('#tCaptchaDyMainWrap');
+        if (captcha && captcha.getClientRects().length) {
+          var visible = true;
+          for (var node = captcha; node; node = node.parentElement) {
+            var style = window.getComputedStyle(node);
+            if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+              visible = false;
+              break;
+            }
+          }
+          if (visible) return;
+        }
+        var state = cnkiInstitutionState();
+        var now = Date.now();
+        if (state === 'authenticated') {
+          if (flow && flow.started && now >= flow.started && now - flow.started < CNKI_FLOW_TTL) {
+            var target = cnkiTarget(flow.target);
+            tab.cnkiFlow = { lastAttempt: flow.started };
+            GM_saveTab(tab, function () {
+              if (target && target !== location.href && !interacted) location.replace(target);
+            });
+          }
+          return;
+        }
+        if (interacted || state !== 'unauthenticated') { first = null; return; }
+        if (first === null) { first = now; return; }
+        if (now - first < 5000) return;
+        if (flow && flow.started && now >= flow.started && now - flow.started < CNKI_FLOW_TTL) {
+          if (!flow.rechecked) {
+            flow.rechecked = true;
+            tab.cnkiFlow = flow;
+            GM_saveTab(tab, function () { location.reload(); });
+          } else {
+            var original = cnkiTarget(flow.target);
+            tab.cnkiFlow = { lastAttempt: flow.started };
+            GM_saveTab(tab, function () {
+              showNotification(t('cnkiLoginFailed'));
+              if (original && original !== location.href && !interacted) location.replace(original);
+            });
+          }
+          return;
+        }
+        if (flow && (now - (flow.lastAttempt || flow.started || 0) < CNKI_COOLDOWN)) return;
+        var target = cnkiTarget(location.href);
+        if (!target) return;
+        flow = { target: target, started: now, lastAttempt: now, submitted: false };
+        tab.cnkiFlow = flow;
+        GM_saveTab(tab, function () { location.assign(CNKI_LOGIN); });
+      }
+      // Sample after the header has had time to initialize; no action when the
+      // page fails to load the institution controls or the user is interacting.
+      setTimeout(function () {
+        check();
+        setTimeout(check, 5000);
+        setTimeout(check, 10000);
+      }, 5000);
+    });
+  }
+
+  // If FSSO falls back to its selector, try the official school link once.
+  // A second return to the selector is treated as a failed login.
+  function handleCnkiFsso() {
+    if (location.pathname !== '/' || window.top !== window.self) return;
+    GM_getTab(function (tab) {
+      var flow = tab.cnkiFlow;
+      var now = Date.now();
+      var target = flow && cnkiTarget(flow.target);
+      if (!target || flow.fssoReturned || now < flow.started || now - flow.started > CNKI_FLOW_TTL) return;
+      function proceed() {
+        if (!flow.fssoRetried) {
+          var links = document.querySelectorAll('a[href]');
+          for (var i = 0; i < links.length; i++) {
+            if (links[i].textContent.trim() !== '华东师范大学') continue;
+            var url;
+            try { url = new URL(links[i].href, location.href); } catch (_) { continue; }
+            if (url.origin !== 'https://fsso.cnki.net' || url.pathname !== '/Shibboleth.sso/Login' ||
+                url.searchParams.get('entityID') !== 'https://idp.ecnu.edu.cn/idp/shibboleth' ||
+                url.searchParams.get('target') !== 'https://fsso.cnki.net/secure/default.aspx') continue;
+            flow.fssoRetried = true;
+            tab.cnkiFlow = flow;
+            GM_saveTab(tab, function () { location.assign(url.href); });
+            return;
+          }
+        }
+        flow.fssoReturned = true;
+        tab.cnkiFlow = flow;
+        GM_saveTab(tab, function () { location.replace(target); });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', proceed);
+      else proceed();
+    });
+  }
+
+  function handleCnkiIdp() {
+    if (!GM_getValue('ssoAutoLogin', true) || window.top !== window.self ||
+        location.pathname !== '/idp/profile/SAML2/Redirect/SSO') return;
+    GM_getTab(function (tab) {
+      var flow = tab.cnkiFlow;
+      if (!flow || !cnkiTarget(flow.target) || flow.submitted ||
+          Date.now() - flow.started < 0 || Date.now() - flow.started > CNKI_FLOW_TTL) return;
+      var creds = getCredentials();
+      if (!creds || !creds.username || !creds.password) return;
+      var submitted = false;
+      function tryFill() {
+        if (submitted) return;
+        // The service provider must be the observed official CNKI entity.
+        var service = document.querySelector('img[alt="https://fsso.cnki.net/shibboleth"], img[src="https://fsso.cnki.net/shibboleth"]');
+        var user = document.querySelector('input#username[name="j_username"]');
+        var pass = document.querySelector('input#password[name="j_password"][type="password"]');
+        var form = user && user.form;
+        var button = form && form.querySelector('button[name="_eventId_proceed"][type="submit"]');
+        if (!service || !user || !pass || !form || pass.form !== form || !button || user.value || pass.value) return;
+        var action;
+        try { action = new URL(form.action, location.href); } catch (_) { return; }
+        if (action.origin !== 'https://idp.ecnu.edu.cn' || action.pathname !== location.pathname) return;
+        submitted = true;
+        observer.disconnect();
+        flow.submitted = true;
+        tab.cnkiFlow = flow;
+        GM_saveTab(tab, function () { fillAndSubmit(user, pass, button, creds); });
+      }
+      var observer = new MutationObserver(tryFill);
+      observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
+      tryFill();
+      setTimeout(function () { observer.disconnect(); }, 30000);
+    });
+  }
+
   var host = location.hostname;
 
   // Always register settings menu command (except on proxy pages)
@@ -390,7 +565,30 @@
     GM_registerMenuCommand(t('menuSettings'), openSettings);
   }
 
-  // Skip if already on proxy
+  // CNKI loads this module cross-origin without credentials, so WebVPN may
+  // redirect it to session renewal. Retry only the failed official module.
+  if (host === 'www-cnki-net-443.proxy.ecnu.edu.cn' &&
+      (location.pathname === '/' || location.pathname === '/index.html')) {
+    var cnkiModuleRetried = false;
+    document.addEventListener('error', function (event) {
+      var script = event.target;
+      if (cnkiModuleRetried || !script || script.tagName !== 'SCRIPT' ||
+          script.type !== 'module' || !script.src) return;
+      var source;
+      try { source = new URL(script.src, location.href); } catch (_) { return; }
+      if (source.origin !== 'https://piccache-cnki-net-443.proxy.ecnu.edu.cn' ||
+          source.pathname !== '/kdn/index/kns8s/nvsmscripts/min/requestapi.min.js' ||
+          source.username || source.password) return;
+      cnkiModuleRetried = true;
+      var retry = document.createElement('script');
+      retry.type = 'module';
+      retry.crossOrigin = 'use-credentials';
+      retry.src = source.href;
+      (document.head || document.documentElement).appendChild(retry);
+    }, true);
+  }
+
+  // Skip redirect logic when already on proxy.
   if (host.endsWith(PROXY_SUFFIX)) return;
   // SSO page: handle auto-login
   if (host === SSO_LOGIN_HOST) {
@@ -399,6 +597,18 @@
     } else {
       handleSSOLogin();
     }
+    return;
+  }
+  // CNKI uses off-campus institutional access, not WebVPN. The entire
+  // cnki.net family is excluded from dynamic proxy matching (including FSSO).
+  if (host === 'idp.ecnu.edu.cn') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', handleCnkiIdp);
+    else handleCnkiIdp();
+    return;
+  }
+  if (host === 'cnki.net' || host.endsWith('.cnki.net')) {
+    if (host === 'www.cnki.net' || host === 'kns.cnki.net') handleCnkiPage();
+    else if (host === 'fsso.cnki.net') handleCnkiFsso();
     return;
   }
   // Library list page: inject update button

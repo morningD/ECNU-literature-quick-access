@@ -41,10 +41,13 @@ Then just browse normally: visiting IEEE/ACM/ScienceDirect etc. auto-redirects t
 
 | Feature | Notes |
 |---------|-------|
-| 🔄 Auto-redirect | 90+ database mappings (CNKI/Wanfang/WoS/Scopus/IEEE/ACM/ScienceDirect/Springer/Nature/ACS/RSC…); new library databases can be synced from the list page |
+| 🔄 Auto-redirect | 90+ database mappings (Wanfang/WoS/Scopus/IEEE/ACM/ScienceDirect/Springer/Nature/ACS/RSC…); new library databases can be synced from the list page |
+| 🏫 CNKI off-campus access | Keeps CNKI on its original site and attempts institutional login when signed out, returning to the original page after login |
 | 🔐 Auto SSO login | Fills student ID + password (native setters, Angular-compatible) |
 | 🖱️ Manual mode | Switchable to a floating confirm button |
 | 🌐 Bilingual UI | Chinese / English |
+
+CNKI uses its off-campus access system instead of WebVPN. The script waits for the institution status and limits retries; configure SSO credentials and enable auto-login first. Complete any consent or CAPTCHA manually. CNKI loads its status asynchronously, so a manual refresh or retry may still be needed. Tampermonkey may ask you to accept new permissions when updating the script.
 
 ### Userscript FAQ
 
@@ -87,7 +90,7 @@ bash get-paper/setup.sh
 ```
 
 > ⚠️ **The cloned directory IS the installation**: the skill is a symlink to this location — don't delete or move it (re-run setup.sh after moving).
-> Requirements: node ≥ 18, curl, pdftotext (PDF verification); session renewal also needs playwright (auto-installed to `~/.config/get-paper/` on first run, shared across AI clients — see the [FAQ](./get-paper/FAQ.md)).
+> Base requirements: Node.js ≥ 18 and curl; PDF verification uses pdftotext (Poppler). Setup attempts to install Playwright and retries on demand; the currently installed latest Playwright requires Node.js ≥ 20, while compatible existing versions can still be reused. CNKI downloads also need Python 3.9+ and a graphical desktop; if neither Chromium nor Chrome is available, Chromium is downloaded automatically. Initial installation needs npm, network access and disk space; Linux may also need system graphics libraries. See the [FAQ](./get-paper/FAQ.md).
 
 Setup walks you through 4 steps (GUI dialogs or terminal): **① install the skill** (symlinks registered in `~/.agents/skills`, `~/.zcode/skills` and `~/.config/opencode/skills` — covers ZCode / opencode and other AI clients sharing one copy of code and environment) → **② configure ECNU SSO credentials** (Keychain / secret-tool / 600-perm file) → **③ API keys (optional)** → **④ playwright** (auto-installed to a user-level shared dir, one copy for all AI clients).
 

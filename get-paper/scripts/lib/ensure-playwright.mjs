@@ -22,7 +22,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 
 const CONF_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'get-paper');
@@ -50,27 +50,32 @@ function probe() {
   if (process.env.PLAYWRIGHT_MODULE) {
     const mod = tryRequire(process.env.PLAYWRIGHT_MODULE);
     if (!mod) throw new Error(`PLAYWRIGHT_MODULE 指定的 playwright 无法加载: ${process.env.PLAYWRIGHT_MODULE}`);
-    return { mod, from: `PLAYWRIGHT_MODULE (${process.env.PLAYWRIGHT_MODULE})` };
+    return { mod, spec: process.env.PLAYWRIGHT_MODULE, from: `PLAYWRIGHT_MODULE (${process.env.PLAYWRIGHT_MODULE})` };
   }
   if (existsSync(SHARED_PW)) {
     const mod = tryRequire(SHARED_PW);
-    if (mod) return { mod, from: `共享目录 ${SHARED_PW}` };
+    if (mod) return { mod, spec: SHARED_PW, from: `共享目录 ${SHARED_PW}` };
   }
   const mod = tryRequire('playwright');
-  if (mod) return { mod, from: '环境可解析（NODE_PATH/全局）' };
+  if (mod) return { mod, spec: 'playwright', from: '环境可解析（NODE_PATH/全局）' };
   return null;
 }
 
 function npmInstallShared() {
   const args = ['install', '--prefix', CONF_DIR, 'playwright', '--no-save', '--loglevel=error'];
   const opts = { stdio: 'inherit', timeout: 180_000, env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' } };
-  if (process.platform === 'win32') {
-    // npm 实为 npm.cmd，Node 对 .cmd 的 spawn 需要 shell；参数固定、仅 CONF_DIR 来自 homedir，
-    // 清洗引号后手工加引号防空格（PR #5 的注入防护约定）
-    const q = s => (/[ ]/.test(s) ? `"${s.replace(/"/g, '')}"` : s.replace(/"/g, ''));
-    execFileSync('npm', args.map(q).join(' '), { ...opts, shell: true });
-  } else {
-    execFileSync('npm', args, opts);
+  try {
+    if (process.platform === 'win32') {
+      // npm 实为 npm.cmd，Node 对 .cmd 的 spawn 需要 shell；参数固定、仅 CONF_DIR 来自 homedir，
+      // 清洗引号后手工加引号防空格（PR #5 的注入防护约定）
+      const q = s => (/[ ]/.test(s) ? `"${s.replace(/"/g, '')}"` : s.replace(/"/g, ''));
+      execFileSync('npm', args.map(q).join(' '), { ...opts, shell: true });
+    } else {
+      execFileSync('npm', args, opts);
+    }
+  } catch (err) {
+    if (err.code === 'ENOENT') throw new Error('找不到 npm，请安装含 npm 的 Node.js 后重试');
+    throw new Error('Playwright 自动安装失败，请检查 npm、网络、磁盘空间和权限后重试');
   }
 }
 
@@ -83,6 +88,26 @@ export async function loadPlaywright({ autoInstall = true, log = () => {} } = {}
   const installed = tryRequire(SHARED_PW);
   if (!installed) throw new Error(`npm install 结束但仍无法从 ${SHARED_PW} 加载。\n${INSTALL_HINT}`);
   return installed;
+}
+
+// Use the CLI belonging to the loaded package so browser and library versions match.
+export function installChromium({ log = () => {} } = {}) {
+  const found = probe();
+  if (!found) throw new Error('Playwright 不可用，无法安装 Chromium');
+  let cli;
+  try {
+    const manifest = requireFrom.resolve(`${found.spec}/package.json`);
+    cli = join(dirname(manifest), 'cli.js');
+    if (!existsSync(cli)) throw new Error('cli.js 不存在');
+  } catch {
+    throw new Error('无法找到当前 Playwright 的安装器；请运行对应版本的 playwright install chromium');
+  }
+  log('未找到浏览器，正在为当前 Playwright 安装 Chromium（首次需要网络和磁盘空间）…');
+  try {
+    execFileSync(process.execPath, [cli, 'install', 'chromium'], { stdio: 'inherit', timeout: 600_000 });
+  } catch {
+    throw new Error('Chromium 自动安装失败，请检查网络、磁盘空间和权限后重试');
+  }
 }
 
 // 兼容 Windows 反斜杠与 POSIX 正斜杠两种 argv[1] 路径

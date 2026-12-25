@@ -27,6 +27,12 @@ jobs:
       - name: Check auto userscript syntax
         run: node --check ecnu-literature-quick-access-auto.user.js
 
+      - name: Test CNKI module recovery
+        run: node get-paper/scripts/test-cnki-module.cjs
+
+      - name: Test CNKI institutional login
+        run: node get-paper/scripts/test-cnki-login.cjs
+
   skill:
     runs-on: ubuntu-latest
     steps:
@@ -66,3 +72,9 @@ jobs:
           node get-paper/scripts/test-openreview.mjs
           PYTHONDONTWRITEBYTECODE=1 python3 get-paper/scripts/test-openreview-credentials.py
           PYTHONDONTWRITEBYTECODE=1 python3 get-paper/scripts/test-openreview-batch.py
+
+      - name: CNKI downloaded file identification
+        run: PYTHONDONTWRITEBYTECODE=1 python3 get-paper/scripts/test-cnki-file.py
+
+      - name: CNKI independent downloader tests
+        run: node get-paper/scripts/test-cnki-download.mjs

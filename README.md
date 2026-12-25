@@ -41,7 +41,8 @@
 
 | 功能 | 说明 |
 |------|------|
-| 🔄 自动跳转 | 90+ 数据库映射（CNKI/万方/WoS/Scopus/IEEE/ACM/ScienceDirect/Springer/Nature/ACS/RSC…），图书馆新增可在列表页一键更新 |
+| 🔄 自动跳转 | 90+ 数据库映射（万方/WoS/Scopus/IEEE/ACM/ScienceDirect/Springer/Nature/ACS/RSC…），图书馆新增可在列表页一键更新 |
+| 🏫 知网校外访问 | 保留知网原站，检测到未登录时尝试学校机构登录；登录返回后恢复原页面 |
 | 🔐 SSO 自动登录 | 自动填写学号密码（原生 setter 兼容 Angular 表单） |
 | 🖱️ 手动模式 | 可切换为浮动按钮确认后跳转 |
 | 🌐 双语界面 | 中文 / English |
@@ -57,6 +58,8 @@
 
 </details>
 
+知网使用校外访问入口，不经 WebVPN。脚本会等待机构状态加载、限制重试；需先配置 SSO 凭据并开启自动登录。首次授权、验证码或登录失败时请手动处理。由于知网状态由页面动态加载，自动续登可能需要手动刷新或重试；下载权限以知网实际显示为准。更新脚本时 Tampermonkey 可能要求确认新增权限。
+
 ---
 
 ## get-paper skill
@@ -70,6 +73,7 @@
 | 来源 | 路线 | 状态 |
 |------|------|------|
 | OpenReview | 官方 API（需配置账号；客户端自动安装） | ✅ 已验证 |
+| 知网期刊 | 原站校外登录 + 独立浏览器，PDF 优先、CAJ 备选 | ✅ 已验证人工验证码后下载 PDF；CAJ 和学位论文待验证 |
 | arXiv / OA 仓库 / ACL Anthology / AAAI / MDPI | 公开直下 | ✅ |
 | ACM Digital Library（含 VLDB/PACMMOD） | curl + WebVPN 会话 | ✅ |
 | IEEE Xplore（三步：论文页 → stamp 预热 → getPDF） | curl + WebVPN 会话 | ✅ |
@@ -87,7 +91,7 @@ bash get-paper/setup.sh
 ```
 
 > ⚠️ **clone 的目录就是安装目录**：skill 以 symlink 指向此处，请勿删除或移动（移动后重跑 setup.sh 即可）。
-> 依赖：node ≥ 18、curl、pdftotext（验证 PDF 用）；会话续命另需 playwright（首次运行自动装到 `~/.config/get-paper/`，多客户端共享，详见 [FAQ](./get-paper/FAQ.md)）。
+> 基础依赖：Node.js ≥ 18、curl；PDF 校验使用 pdftotext（Poppler）。安装脚本会尝试安装 Playwright 包，失败后运行时再试；目前安装的新版 Playwright 要求 Node.js ≥ 20，已有兼容版本可继续复用。知网下载另需 Python 3.9+ 和图形环境，缺少 Chromium 和 Chrome 时会联网安装 Chromium；首次安装需要 npm、网络和磁盘空间，Linux 可能还需系统图形库。详见 [FAQ](./get-paper/FAQ.md)。
 
 Windows 改用：`powershell -ExecutionPolicy Bypass -File get-paper\setup.ps1`（凭据 DPAPI 加密保存，skill 以目录联接登记）
 

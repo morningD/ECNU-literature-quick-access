@@ -31,7 +31,7 @@ trigger: Use when the user asks to download / fetch / 获取 / 下载 a paper, P
 Step 0  解析输入 → (DOI | arXiv ID | URL | 标题→DOI)
 Step 1  公开渠道：OpenReview API / arXiv 直链 → resolve.mjs doi 的 oaPdf
 Step 2  ECNU proxy：URL 转换 → 确认 WebVPN session → 数据库 PDF URL → 下载
-Step 3  验证：文件头 %PDF- + pdftotext 完整性检查
+Step 3  验证：PDF 文件头 + pdftotext；知网 CAJ 只做文件头识别并标注未验完整性
 Step 4  报告：每篇 成功(路径+大小) / 失败(原因+建议)
 ```
 
@@ -42,8 +42,10 @@ Step 4  报告：每篇 成功(路径+大小) / 失败(原因+建议)
 - URL → 直接看 host：
   - 出版社域名（`ieeexplore.ieee.org`、`dl.acm.org`、`sciencedirect.com`、`link.springer.com`…）→ 转 DOI（ACM/IEEE 的 URL 里通常含 DOI 或 arnumber）后走 Step 2。
   - `arxiv.org` → arXiv ID，走 Step 1。
+  - `https://kns.cnki.net/kcms2/article/abstract` 知网文章页 → 走下方「知网校外访问」，不转 WebVPN；PDF 优先，无 PDF 时尝试 CAJ。
   - `openreview.net/forum?id=...` 或 `/pdf?id=...` → 直接走 Step 1，不需要 WebVPN。
-- 只有标题 → 用解析模块（**不要手写单源 curl**）：
+- 中文论文或中文学位论文：优先定位知网文章页并核对题名、作者和年份，得到准确文章 URL 后走「知网校外访问」。目前尚无按标题自动检索知网的入口；如果无法定位，请用户提供文章页链接，不要猜测 URL，也不要默认转向 ACM 或 IEEE。
+- 其他只有标题的情况 → 用解析模块（**不要手写单源 curl**）：
   ```bash
   node "$SKILL_DIR/scripts/resolve.mjs" title "<标题>"
   # → { doi, arxiv, oaPdf, confidence, source } | null
@@ -100,6 +102,21 @@ node "$SKILL_DIR/scripts/resolve.mjs" doi "<DOI>"
 拿到 `oaPdf` 后同样用 `fetch-paper.sh` 下载；`arxiv` 字段非空时也可构造 `https://arxiv.org/pdf/{arxiv}` 直下。
 
 任一公开渠道成功 → 直接进 Step 3。对于有 DOI 的论文，`oaPdf`/`arxiv` 均空时可进 Step 2。
+
+## 知网校外访问（中文期刊及学位论文）
+
+知网走**原站 + 知网校外登录**，不使用 WebVPN，也不依赖已有 Edge 登录态或油猴脚本。目前入口接受准确的 `https://kns.cnki.net/kcms2/article/abstract?...` 文章 URL；其他页面和按标题搜索尚未接入。先核对所选文章，不要猜测下载地址。
+
+```bash
+"$SKILL_DIR/scripts/fetch-paper.sh" '<知网文章页 URL>' '<输出文件路径>'
+# 或：node "$SKILL_DIR/scripts/cnki-download.mjs" '<知网文章页 URL>' '<输出文件路径>'
+```
+
+独立的可见 Playwright 浏览器优先使用自己的 Chromium，未安装时尝试系统 Chrome；如果两者都缺失，首次使用会联网安装匹配版本的 Chromium。Playwright 包按现有机制自动安装，安装时需要 npm、网络和磁盘空间。使用前需有 Node.js、Python 3.9 或更高版本、图形环境；自动安装目前最新版 Playwright 需要 Node.js 20 或更高版本，已有兼容版本可以复用，PDF 校验另需 PATH 中的 `pdftotext`（Poppler）；这些系统依赖不会自动安装。Linux 可能还需要 Playwright 所需系统库。浏览器创建独立上下文，不读取日常浏览器资料。复用 get-paper 已配置的学校 SSO 凭据和独立知网会话；macOS 凭据使用已有 Keychain 设计。会话仅保存在 `~/.config/get-paper/cnki-session.json`（文件权限 0600），不输出凭据或会话内容。
+
+程序确认机构身份，必要时通过知网校外入口登录。学校信息授权仅在服务为知网且共享字段只有 `Scoped affiliation` 时自动接受，并选择下次再次提示；其他授权需用户审阅。验证码由用户在同一独立窗口完成，程序等待并继续；登录失败或出现其他必要交互时也请用户处理，不循环提交。
+
+页面有 PDF 时优先下载；仅在等待页面加载后没有 PDF 入口且有 CAJ 入口时尝试 CAJ。验证码、403、权限或网络错误不作为回退依据。下载后先写临时文件并校验，再以真实格式的扩展名保存，不覆盖已有文件。PDF 需要 `pdftotext` 成功；CAJ 仅识别文件头，返回 `recognized_unverified`，不能保证完整可读。实测独立登录后经人工验证码下载 PDF 并校验成功；CAJ 和学位论文仍需真实场景验证，全文权限以知网页面为准。
 
 ## Step 2 — ECNU WebVPN 代理（付费数据库）
 
@@ -186,7 +203,7 @@ cookie jar：`~/.config/get-paper/cookies.txt`（`XDG_CONFIG_HOME` 可重定位�
 4. 分块 `evaluate` 取出（每块约 200k 字符）在 Node 侧拼装写文件。
 **不要用 IAB 的 `downloadMedia()` 或点击下载按钮**——会弹保存位置对话框，阻塞自动化（用户取消即 `download cancelled`）。
 
-**注意**：Edge 扩展模式下不要点击 PDF 下载链接或导航到 PDF URL（触发浏览器下载导致 MCP 断连）——Edge 只用来建立/读取 session；实际下载用 curl 或 IAB 页面内 fetch。
+**注意**：通用 Edge 扩展模式下不要直接点击 PDF 下载链接或导航到 PDF URL（可能触发下载导致 MCP 断连）。知网请使用上方独立下载入口。
 
 ## 常见错误对照
 

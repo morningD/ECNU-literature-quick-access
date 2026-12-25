@@ -2,7 +2,7 @@
 # fetch-paper.sh — download a paper PDF with session cookies and validate it.
 #
 # Usage: fetch-paper.sh <url> <output.pdf> [--referer URL] [--page-only] [--cookie-jar PATH] [--no-verify]
-#   OpenReview forum/PDF URLs use the authenticated OpenReview API.
+#   OpenReview forum/PDF URLs use its API; CNKI article pages use an independent browser.
 #   --page-only   the target is an HTML page (visit it to build DB session cookies); exit 0 on HTML
 #   --no-verify   skip pdftotext integrity check (still checks %PDF- header)
 # Exit codes:
@@ -25,6 +25,17 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$URL" ] && [ -n "$OUT" ] || { echo "usage: fetch-paper.sh <url> <output.pdf> [options]" >&2; exit 6; }
+
+# CNKI's off-campus session is separate from the WebVPN cookie jar. The
+# browser downloader owns format selection and reports the actual output path.
+if [ "$PAGE_ONLY" = 0 ]; then
+  case "$URL" in
+    'https://kns.cnki.net/kcms2/article/abstract'|'https://kns.cnki.net/kcms2/article/abstract?'*|'https://kns.cnki.net/kcms2/article/abstract#'*)
+      command -v node >/dev/null || { echo "node is required for CNKI" >&2; exit 6; }
+      exec node "$(dirname "$0")/cnki-download.mjs" "$URL" "$OUT"
+      ;;
+  esac
+fi
 
 # OpenReview uses its authenticated API; WebVPN cookies are unrelated.
 OPENREVIEW=0
