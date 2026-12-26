@@ -9,6 +9,7 @@
 //   Crossref — 兜底（单源时要求高相似度，防错配）
 //
 // 置信规则：≥2 源给出相同 DOI → high；单源但相似度 ≥0.9 → medium；否则 null（宁缺毋滥）。
+import { resolvePmc } from './lib/pmc-open-data.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -300,17 +301,36 @@ export async function topCandidates(title) {
   }).filter(Boolean);
 }
 
+async function optionalPmc(input) {
+  try { return await resolvePmc(input); }
+  catch (error) {
+    console.error(`PMC 查询失败，仍可使用其他公开来源：${error.message}`);
+    return null;
+  }
+}
+
 // ---- CLI（仅直接运行时执行；被 import 时不触发） ----
 // 兼容 Windows 反斜杠与 POSIX 正斜杠两种 argv[1] 路径；i 覆盖 Windows 大小写不敏感
 const IS_CLI = process.argv[1] && /[\\/]resolve\.mjs$/i.test(process.argv[1]);
 if (!IS_CLI) {
   // no-op: imported as module
+} else if (process.argv[2] === 'pmc') {
+  const r = await optionalPmc(process.argv[3] || '');
+  if (process.argv.includes('--pdf-url')) {
+    if (r?.pmcPdf) console.log(r.pmcPdf);
+    else console.error('PMC 开放数据中未找到正文 PDF');
+  } else console.log(JSON.stringify(r, null, 1));
+  if (!r?.pmcPdf) process.exitCode = 1;
 } else if (process.argv[2] === 'doi') {
-  const r = await resolveByDoi(process.argv[3]);
-  console.log(JSON.stringify(r, null, 1));
+  const doi = process.argv[3];
+  const [r, pmc] = await Promise.all([resolveByDoi(doi), optionalPmc(doi)]);
+  console.log(JSON.stringify(pmc ? { doi, ...r, ...pmc } : r, null, 1));
 } else if (process.argv[2] === 'title') {
   const r = await resolveByTitle(process.argv[3]);
-  if (r) console.log(JSON.stringify(r, null, 1));
+  if (r) {
+    const pmc = r.doi ? await optionalPmc(r.doi) : null;
+    console.log(JSON.stringify({ ...r, ...pmc }, null, 1));
+  }
   else {
     console.error('未解析到（宁缺毋滥）。各源最佳候选：');
     for (const c of await topCandidates(process.argv[3])) {
@@ -323,6 +343,6 @@ if (!IS_CLI) {
   const list = await authorPapers(process.argv[3], { since });
   console.log(JSON.stringify(list, null, 1));
 } else {
-  console.error('usage: resolve.mjs doi <DOI> | title "<title>" | author "<name>" [--since YEAR]');
+  console.error('usage: resolve.mjs pmc <PMCID|URL|DOI> | doi <DOI> | title "<title>" | author "<name>" [--since YEAR]');
   process.exit(2);
 }

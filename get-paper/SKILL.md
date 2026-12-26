@@ -41,6 +41,8 @@ Step 4  报告：每篇 成功(路径+大小) / 失败(原因+建议)
 - `arXiv:2508.06811` / `2508.06811` → arXiv ID。
 - URL → 直接看 host：
   - 出版社域名（`ieeexplore.ieee.org`、`dl.acm.org`、`sciencedirect.com`、`link.springer.com`…）→ 转 DOI（ACM/IEEE 的 URL 里通常含 DOI 或 arnumber）后走 Step 2。
+  - `pmc.ncbi.nlm.nih.gov/articles/PMC…` 或 PMCID → 直接用 `fetch-paper.sh` 下载 PMC 官方开放数据中的正文 PDF。
+  - `jcst.ict.ac.cn` 的 DOI 文章链接或 `10.1007/s11390-…` DOI → 先用 `fetch-paper.sh` 下载 JCST 原站 PDF。
   - `arxiv.org` → arXiv ID，走 Step 1。
   - `https://kns.cnki.net/kcms2/article/abstract` 知网文章页 → 走下方「知网校外访问」，不转 WebVPN；PDF 优先，无 PDF 时尝试 CAJ。
   - `openreview.net/forum?id=...` 或 `/pdf?id=...` → 直接走 Step 1，不需要 WebVPN。
@@ -98,6 +100,10 @@ python3 "$SKILL_DIR/scripts/openreview-api.py" batch openreview-urls.txt "$HOME/
 node "$SKILL_DIR/scripts/resolve.mjs" doi "<DOI>"
 # → { title, doi, arxiv, oaPdf, isOa, ... }
 ```
+
+标题解析得到 JCST DOI（`10.1007/s11390-…`）时，先把 DOI 交给 `fetch-paper.sh`，原站无可验证的正文时再尝试其他来源。
+
+标题和 DOI 解析会同时返回匹配的 `pmcid` 和可用的 `pmcPdf`。优先尝试官方开放数据的 `pmcPdf`，没有正文 PDF 或查询失败时再用原有公开渠道。标题仍按原有置信度规则确认。
 
 拿到 `oaPdf` 后同样用 `fetch-paper.sh` 下载；`arxiv` 字段非空时也可构造 `https://arxiv.org/pdf/{arxiv}` 直下。
 

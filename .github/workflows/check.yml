@@ -78,3 +78,9 @@ jobs:
 
       - name: CNKI independent downloader tests
         run: node get-paper/scripts/test-cnki-download.mjs
+
+      - name: PMC Open Data routing tests
+        run: node get-paper/scripts/test-pmc-open-data.mjs
+
+      - name: JCST routing and identifier tests
+        run: node get-paper/scripts/test-jcst.mjs

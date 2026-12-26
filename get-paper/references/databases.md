@@ -56,6 +56,16 @@
 - 优先 PDF；页面加载后无 PDF 入口才尝试 CAJ。验证码、403、权限和网络错误不是回退依据。PDF 需 `pdftotext` 校验，CAJ 仅识别文件头，标记 `recognized_unverified`。
 - 已实测独立浏览器通过学校认证、人工完成下载验证码，取得并校验期刊 PDF；另实测使用已保存会话下载并校验学位论文 PDF。CAJ 尚待真实场景验证。全文权限以实际页面为准。
 
+### JCST — `jcst.ict.ac.cn`
+
+- 中文和英文 DOI 文章链接，以及 `10.1007/s11390-…` DOI，可直接交给 `fetch-paper.sh`。标题先解析 DOI。
+- 使用期刊文章页或期次目录中公开的正文文件。旧档案可按目录中的年、期、顺序和 DOI 编号定位。也可尝试期刊公开预览。下载结果须通过 PDF 解析，并在前三页找到匹配的 DOI 或 JCST 的 CSTR，才保存。
+
+### PubMed Central（PMC 官方开放数据）
+
+- 文章 URL 或 PMCID 可直接交给 `fetch-paper.sh`。标题先走现有多源解析，DOI 再由 [PMC ID Converter](https://pmc.ncbi.nlm.nih.gov/tools/id-converter-api/) 映射到 PMCID。可用 `GET_PAPER_NCBI_EMAIL` 提供维护者联系邮箱。
+- 从 [PMC 官方开放数据](https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/) 查找与版本化 PMCID 同名的正文 PDF，排除补充材料。未指定版本时选最新可用的正文 PDF。收录在 PMC 的论文不一定有开放数据 PDF，缺失时继续尝试其他公开渠道。
+
 ### OpenReview（公开论文无需 proxy）
 
 - 论文页：`https://openreview.net/forum?id={id}`；PDF：`https://openreview.net/pdf?id={id}`。

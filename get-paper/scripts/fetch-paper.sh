@@ -37,6 +37,27 @@ if [ "$PAGE_ONLY" = 0 ]; then
   esac
 fi
 
+# JCST article links and DOI use the journal's own PDF route.
+if [ "$PAGE_ONLY" = 0 ]; then
+  case "$URL" in
+    https://jcst.ict.ac.cn/[CcEe][Nn]/article/doi/*|https://jcst.ict.ac.cn/[CcEe][Nn]/10.1007/s11390-*|https://doi.org/10.1007/s11390-*|10.1007/s11390-*)
+      command -v node >/dev/null || { echo "node is required for JCST" >&2; exit 6; }
+      exec node "$(dirname "$0")/jcst-download.mjs" "$URL" "$OUT"
+      ;;
+  esac
+fi
+
+# Resolve PMC article links and IDs through the official open data listing.
+if [ "$PAGE_ONLY" = 0 ]; then
+  case "$URL" in
+    https://pmc.ncbi.nlm.nih.gov/articles/*|[Pp][Mm][Cc][0-9]*)
+      command -v node >/dev/null || { echo "node is required for PMC" >&2; exit 6; }
+      PMC_URL="$(node "$(dirname "$0")/resolve.mjs" pmc "$URL" --pdf-url)" || exit 2
+      URL="$PMC_URL"
+      ;;
+  esac
+fi
+
 # OpenReview uses its authenticated API; WebVPN cookies are unrelated.
 OPENREVIEW=0
 if [ "$PAGE_ONLY" = 0 ]; then
