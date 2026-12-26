@@ -104,6 +104,8 @@ Stuck? Check **[get-paper/FAQ.md](./get-paper/FAQ.md)** first (organized by symp
 
 Configure OpenReview during setup or later with `bash get-paper/setup.sh --openreview`. On Windows, run `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`. Downloads require Python 3. The first download installs the official client over the network and later runs reuse it. Check account setup with `setup.sh --check` or `setup.ps1 -Check`.
 
+> **Note**: Automated and batch OpenReview API downloads do not support Multi-Factor Authentication (MFA). If MFA is enabled on your OpenReview account, sign-in will fail (`OpenReview login failed`); disable MFA in your OpenReview account settings first.
+
 ### Usage examples
 
 **Conversational** (say this to an AI assistant with the skill installed):

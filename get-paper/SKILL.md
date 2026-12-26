@@ -67,7 +67,7 @@ bash "$SKILL_DIR/setup.sh" --openreview
 
 Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。两套 setup 的检查模式均会显示凭据状态。
 
-凭据单独保存在 macOS Keychain 或 Linux Secret Service；Windows 使用当前用户的 DPAPI 加密文件 `~/.config/get-paper/openreview-credentials.bin`。首次下载时自动将官方客户端安装到 `~/.config/get-paper/openreview-venv`，后续复用；需要 Python 3、venv/pip 和首次安装的网络。下载时自动读取凭据并登录；如果启用多因素认证，官方客户端会要求用户完成验证。无交互终端时请用户在本机完成配置和验证。
+凭据单独保存在 macOS Keychain 或 Linux Secret Service；Windows 使用当前用户的 DPAPI 加密文件 `~/.config/get-paper/openreview-credentials.bin`。首次下载时自动将官方客户端安装到 `~/.config/get-paper/openreview-venv`，后续复用；需要 Python 3、venv/pip 和首次安装的网络。下载时自动读取凭据并登录。**注意**：OpenReview API 自动/批量登录不支持多因素认证（MFA），启用 MFA 会直接报错 `OpenReview login failed`；使用前需先在 OpenReview 账号设置中关闭 MFA。无交互终端时请用户在本机完成配置。
 
 ```bash
 "$SKILL_DIR/scripts/fetch-paper.sh" "https://openreview.net/forum?id=<PAPER_ID>" out.pdf

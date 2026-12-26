@@ -107,6 +107,8 @@ bash get-paper/setup.sh --remove-credentials # 清除凭据
 
 OpenReview 可在安装时配置，也可之后单独运行 `bash get-paper/setup.sh --openreview`。Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。下载需要 Python 3。首次下载会通过网络自动安装官方客户端，后续直接复用。配置状态可用 `setup.sh --check` 或 `setup.ps1 -Check` 查看。
 
+> **注意**：OpenReview API 自动/批量下载暂不支持多因素认证（Multi-Factor Authentication, MFA）。若账号开启了 MFA，登录会直接失败（提示 `OpenReview login failed`）；使用前请先在 OpenReview 账号设置中关闭 MFA。
+
 ### 使用示例
 
 **对话式**（对已装 skill 的 AI 助手说）：

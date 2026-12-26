@@ -47,7 +47,7 @@ A: 正常。点「总是允许」后静默。如果点了「拒绝」，后续�
 ## 下载失败
 
 **Q: OpenReview 如何登录？**
-A: 在交互终端运行 `bash get-paper/setup.sh --openreview`，Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。凭据保存在独立的系统凭据存储中，首次下载自动安装官方客户端到独立共享环境，需 Python 3、venv/pip 和网络；下载时调用官方 API 登录，启用多因素认证时需完成验证。遇到 429 时请等待。
+A: 在交互终端运行 `bash get-paper/setup.sh --openreview`，Windows 使用 `powershell -ExecutionPolicy Bypass -File get-paper/setup.ps1 -OpenReview`。凭据保存在独立的系统凭据存储中，首次下载自动安装官方客户端到独立共享环境，需 Python 3、venv/pip 和网络；下载时调用官方 API 登录。**注意**：API 自动/批量登录不支持多因素认证（Multi-Factor Authentication, MFA），若账号开启了 MFA 会直接报错 `OpenReview login failed`，使用前请先在 OpenReview 账号设置中关闭 MFA。遇到 429 时请等待。
 
 **Q: macOS 上还需要手动创建 OpenReview 钥匙串条目吗？**
 

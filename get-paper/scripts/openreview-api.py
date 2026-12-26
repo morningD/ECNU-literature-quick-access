@@ -178,7 +178,7 @@ def download(url, output):
             raise RuntimeError('OpenReview authentication or paper access denied; check account and permissions') from None
         if status == 404:
             raise RuntimeError('OpenReview paper or PDF not found in API v1/v2') from None
-        raise RuntimeError('OpenReview API request failed; check credentials, MFA, network and account permissions') from None
+        raise RuntimeError('OpenReview API request failed; check credentials, network, account permissions, and disable Multi-Factor Authentication (MFA) in OpenReview account settings') from None
     if not isinstance(pdf, bytes) or not pdf.startswith(b'%PDF-'):
         raise RuntimeError('OpenReview API did not return a PDF')
     Path(output).write_bytes(pdf)
@@ -271,7 +271,7 @@ def batch_download(list_path, output_dir):
             save_progress({'phase': 'login'})
             print(f'OpenReview login returned 429. Progress: {progress_path}', file=sys.stderr)
             return 2
-        raise RuntimeError('OpenReview login failed; check credentials, MFA and network') from None
+        raise RuntimeError('OpenReview login failed; check credentials, network, and disable Multi-Factor Authentication (MFA) in OpenReview account settings') from None
 
     # Read HTTP status directly and disable the SDK's automatic PDF retries.
     # Both API versions use the same authenticated session and Bearer token.
@@ -353,6 +353,7 @@ def main():
     elif args.command == 'setup':
         if not sys.stdin.isatty():
             raise RuntimeError('Credential setup requires an interactive terminal')
+        print('Note: Automated OpenReview API login does not support Multi-Factor Authentication (MFA). Please disable MFA in your OpenReview account settings first.', file=sys.stderr)
         username = input('OpenReview email: ').strip()
         password = getpass.getpass('OpenReview password: ')
         if not username or not password:

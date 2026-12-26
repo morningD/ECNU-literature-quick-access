@@ -61,6 +61,7 @@
 - 论文页：`https://openreview.net/forum?id={id}`；PDF：`https://openreview.net/pdf?id={id}`。
 - 在交互式终端运行 `bash setup.sh --openreview`（Windows 用 `setup.ps1 -OpenReview`），凭据保存在独立的系统凭据存储中；首次下载自动安装官方客户端至共享虚拟环境。
 - `fetch-paper.sh` 使用论文 ID 调用已认证的 API v2，404 时尝试 API v1。受限论文需要相应账户权限；429 时等待冷却，登录不保证免于限流。
+- **MFA 限制**：API 自动/批量登录暂不支持多因素认证（Multi-Factor Authentication, MFA），启用 MFA 会直接报错 `OpenReview login failed`，使用前需先在 OpenReview 账号设置中关闭 MFA。
 - 已用真实账号从 [Attention Is All You Need](https://openreview.net/forum?id=2q334K-GjaL) 的论文页下载，并通过 PDF 文件头与 `pdftotext` 检查。
 
 ### arXiv（无需 proxy）
